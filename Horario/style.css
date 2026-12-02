@@ -1,0 +1,199 @@
+@font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-Regular.ttf') format('truetype');
+            font-weight: 400;
+            font-style: normal;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-Bold.ttf') format('truetype');
+            font-weight: 700;
+            font-style: normal;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-Light.ttf') format('truetype');
+            font-weight: 300;
+            font-style: normal;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-Medium.ttf') format('truetype');
+            font-weight: 500;
+            font-style: normal;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-Italic.ttf') format('truetype');
+            font-weight: 400;
+            font-style: italic;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-BoldItalic.ttf') format('truetype');
+            font-weight: 700;
+            font-style: italic;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-LightItalic.ttf') format('truetype');
+            font-weight: 300;
+            font-style: italic;
+        }
+
+        @font-face {
+            font-family: 'Ubuntu';
+            src: url('../Horario/fonts/Ubuntu-MediumItalic.ttf') format('truetype');
+            font-weight: 500;
+            font-style: italic;
+        }
+            body {
+                zoom: 150%;
+                font-family: 'Ubuntu', 'Segoe UI', Roboto, 'Open Sans';
+                background-color: #242424;
+                color: #fff;
+                text-align: center;
+            }
+            #snow {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+                z-index: 10;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #snow {
+                    display: none;
+                }
+            }
+            a{
+                color: teal;
+                font-style: normal;
+                text-decoration: none;
+            }
+            header {
+                margin-bottom: 20px;
+            }
+            table {
+                width: 80%;
+                margin: 0 auto;
+                border-collapse: collapse;
+                margin-bottom: 20px;
+            }
+            /* Base: Bordes blancos por defecto */
+            th, td {
+                border: 1px solid #fff;
+                padding: 8px;
+                text-align: center;
+                box-sizing: border-box; 
+            }
+            th {
+                background-color: #242424;
+            }
+            
+            /* Estilo para el resaltado: fondo blanco, texto negro y negrita */
+            td.highlight {
+                background-color: #fff;
+                color: #242424;
+                font-weight: bold;
+                /* MUGA ZURIA LEHENETSITA: Nabarmendutako gelaxkak integratzea */
+                border: 1px solid #fff; 
+            }
+            
+            th.highlight { 
+                background-color: #fff;
+                color: #242424;
+                /* BORDE SUPERIOR BLANCO, BORDE INFERIOR NEGRO */
+                border-top: 1px solid #fff; 
+                border-bottom: 1px solid #242424;
+                border-left: 1px solid #fff;
+                border-right: 1px solid #fff;
+            }
+            /* --- Estilos Condicionales para Bordes Negros (SEPARADORES) --- */
+            /* Goian, behean, eskuinean, ezkerrean beltza */
+            td.highlight.highlight-top { border-top: 1px solid #242424; }
+            td.highlight.highlight-bottom { border-bottom: 1px solid #242424; }
+            td.highlight.highlight-right { border-right: 1px solid #242424; }
+            td.highlight.highlight-left { border-left: 1px solid #242424; }
+            
+            #clock {
+                font-size: 2em;
+                margin-bottom: 10px;
+                text-align: center;
+            }
+            
+            /* Centrar la lista de asignaturas y sus elementos */
+            ul {
+                margin-top: 20px;
+                display: inline-block;
+                text-align: center; 
+                list-style: none; 
+                padding: 0;
+            }
+            
+            ul li {
+                list-style: none; 
+                text-align: center;
+            }
+
+            /* --- Estilos Botón Convalidados --- */
+            .btn-convalidados {
+                background-color: #242424;
+                color: #fff;
+                border: 1px solid #fff;
+                padding: 8px 16px;
+                font-family: 'Ubuntu', 'Segoe UI', Roboto, sans-serif;
+                font-size: 0.8rem;
+                cursor: pointer;
+                margin-bottom: 15px;
+                transition: all 0.2s ease;
+                border-radius: 50px;
+            }
+
+            .btn-convalidados:hover {
+                background-color: #fff;
+                color: #242424;
+            }
+
+            .btn-convalidados.active {
+                background-color: teal;
+                color: #fff;
+                border-color: teal;
+            }
+
+            /* Contador de cuenta atrás hasta el 23 de diciembre 
+            #contador {
+                font-size: 0.72rem;
+                font-weight: 300;
+                color: rgba(255, 255, 255, 0.8);
+                margin-top: -8px;
+                letter-spacing: 0.02em;
+            }
+            */
+            #contadorWrap { position: relative; margin-top: -8px; }
+            #contador, #contadorNegro {
+                font-size: 0.72rem;
+                font-weight: 300;
+                letter-spacing: 0.02em;
+            }
+            #contador { color: rgba(255, 255, 255, 0.8); }
+            #contadorNegro {
+                position: absolute;
+                inset: 0;
+                z-index: 11; /* por encima del canvas de nieve (z-index: 10) */
+                color: #000;
+                pointer-events: none;
+                clip-path: inset(100%); /* oculto hasta que la nieve lo tape */
+            }
+
+            /* Ocultar texto de asignaturas convalidadas conservando estructura de tabla */
+            td.convalidado-blank {
+                color: transparent !important;
+            }
