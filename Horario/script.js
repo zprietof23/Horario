@@ -2,14 +2,24 @@
 const snowCanvas = document.getElementById('snow');
 const snowContext = snowCanvas.getContext('2d');
 const snowflakes = [];
-const snowCover = [];
-const snowSegmentWidth = 6;
-const snowGrowth = 2.5; // cuánto sube el montón por copo (súbelo para que llene más rápido)
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const tabla = document.querySelector('table');
 const contadorWrap = document.getElementById('contadorWrap');
 const contadorNegro = document.getElementById('contadorNegro');
-let lastSnowFrame = 0;
+
+// Ajustes de la nieve acumulada
+const snowSegmentWidth = 4;  // ancho (px) de cada columna del montón
+const snowVolume = 7.5;      // nieve que aporta cada copo (súbelo para que llene más rápido)
+const snowSlope = 0.45;      // pendiente máxima estable (ángulo de reposo): menos = montones más suaves
+const snowSmooth = 0.08;     // cuánto se alisa la superficie en cada pasada (más = más plana)
+const snowAvalanche = 0.3;   // rapidez con la que resbala la nieve que supera la pendiente máxima
+const snowPasses = 4;        // pasadas de asentamiento por frame
+const snowSideClimb = 1;     // subida por los lados de la tabla: 0 = no sube, 1 = hasta su borde superior
+const snowKernel = [0.05, 0.1, 0.2, 0.3, 0.2, 0.1, 0.05]; // cómo se reparte cada copo entre columnas vecinas (suma 1)
+
+const snowCover = [];   // altura de nieve de cada columna
+const snowCap = [];     // altura máxima permitida en cada columna
+const snowIsTable = []; // true si la columna está a la altura de la tabla (horizontalmente)
 
 function resizeSnow() {
     const previousSnowCover = snowCover.slice();
@@ -25,7 +35,8 @@ function resizeSnow() {
     for (let i = 0; i < count; i++) {
         snowflakes.push(createSnowflake(true));
     }
-    snowCover.length = Math.ceil(window.innerWidth / snowSegmentWidth);
+    snowCover.length = snowCap.length = snowIsTable.length =
+        Math.ceil(window.innerWidth / snowSegmentWidth);
     for (let index = 0; index < snowCover.length; index++) {
         const previousIndex = Math.floor(
             (index + 0.5) * previousSnowCover.length / snowCover.length
@@ -50,42 +61,112 @@ function getSnowFloor() {
     return window.innerHeight;
 }
 
-// Altura máxima de la nieve = distancia desde el suelo hasta el borde inferior de la tabla
-function getMaxSnowCover() {
-    const tablaBottom = tabla.getBoundingClientRect().bottom;
-    return Math.max(0, window.innerHeight - tablaBottom);
+// Altura máxima de cada columna: delante de la tabla llega hasta su borde inferior;
+// a los lados puede seguir subiendo pegada a los bordes de la tabla y baja en rampa hacia fuera
+function updateSnowCaps() {
+    const rect = tabla.getBoundingClientRect();
+    const capTable = Math.max(0, window.innerHeight - rect.bottom);
+    const capEdge = Math.min(window.innerHeight, Math.max(
+        capTable,
+        window.innerHeight - rect.bottom + snowSideClimb * rect.height
+    ));
+    for (let i = 0; i < snowCap.length; i++) {
+        const left = i * snowSegmentWidth;
+        const right = left + snowSegmentWidth;
+        snowIsTable[i] = right > rect.left && left < rect.right;
+        const distance = snowIsTable[i] ? 0 : Math.max(rect.left - right, left - rect.right);
+        snowCap[i] = snowIsTable[i]
+            ? capTable
+            : Math.max(capTable, capEdge - distance * snowSlope);
+    }
+}
+
+// Mete nieve en una columna; si está llena, la que sobra resbala hasta la columna más cercana con hueco
+function addSnowAt(index, amount) {
+    const fill = (i) => {
+        const put = Math.max(0, Math.min(amount, snowCap[i] - snowCover[i]));
+        snowCover[i] += put;
+        amount -= put;
+    };
+    for (let d = 0; amount > 0.0001 && d < snowCover.length; d++) {
+        if (index - d >= 0) fill(index - d);
+        if (d > 0 && index + d < snowCover.length) fill(index + d);
+    }
+}
+
+// Un copo se reparte en una "colina" suave de columnas, no en un pico
+function depositSnow(center) {
+    const half = (snowKernel.length - 1) / 2;
+    snowKernel.forEach((weight, k) => {
+        const index = Math.max(0, Math.min(snowCover.length - 1, center + k - half));
+        addSnowAt(index, snowVolume * weight);
+    });
+}
+
+// Asentamiento: la nieve se alisa y lo que supera el ángulo de reposo resbala hacia el lado más bajo
+function settleSnow() {
+    const last = snowCover.length - 1;
+    const maxDiff = snowSegmentWidth * snowSlope;
+    for (let pass = 0; pass < snowPasses; pass++) {
+        for (let n = 0; n < last; n++) {
+            const i = pass % 2 === 0 ? n : last - 1 - n; // se alterna la dirección para no sesgar
+            const diff = snowCover[i] - snowCover[i + 1];
+            const excess = Math.abs(diff) - maxDiff;
+            let flow = diff * snowSmooth + (excess > 0 ? Math.sign(diff) * excess * snowAvalanche : 0);
+            if (flow > 0) {
+                flow = Math.max(0, Math.min(flow, snowCover[i], snowCap[i + 1] - snowCover[i + 1]));
+            } else {
+                flow = -Math.max(0, Math.min(-flow, snowCover[i + 1], snowCap[i] - snowCover[i]));
+            }
+            snowCover[i] -= flow;
+            snowCover[i + 1] += flow;
+        }
+    }
+}
+
+// Contorno de la nieve como lista de puntos [x, y]; junto a la tabla hay un escalón vertical
+function getSnowProfile(floor) {
+    const last = snowCover.length - 1;
+    const points = [[0, floor - snowCover[0]]];
+    for (let i = 0; i <= last; i++) {
+        const x = Math.min(window.innerWidth, (i + 0.5) * snowSegmentWidth);
+        points.push([x, floor - snowCover[i]]);
+        if (i < last && snowIsTable[i] !== snowIsTable[i + 1]) {
+            const edge = (i + 1) * snowSegmentWidth;
+            points.push([edge, floor - snowCover[i]], [edge, floor - snowCover[i + 1]]);
+        }
+    }
+    points.push([window.innerWidth, floor - snowCover[last]]);
+    return points;
 }
 
 // Pone en negro solo la parte del contador que queda tapada por la nieve
-function updateBlackCountdown(floor) {
+function updateBlackCountdown(floor, profile) {
     const r = contadorWrap.getBoundingClientRect();
-    const highest = Math.max(0, ...snowCover);
-    if (r.width === 0 || r.top > floor || r.bottom < floor - highest) {
+    const margin = snowSegmentWidth * 2;
+    const points = profile.filter(([x]) => x >= r.left - margin && x <= r.right + margin);
+    if (r.width === 0 || points.length === 0 || r.top > floor ||
+        r.bottom < Math.min(...points.map(([, y]) => y))) {
         contadorNegro.style.clipPath = 'inset(100%)';
         return;
     }
     const toPoint = (x, y) =>
         `${((x - r.left) / r.width * 100).toFixed(2)}% ${((y - r.top) / r.height * 100).toFixed(2)}%`;
 
-    const points = [toPoint(0, floor - (snowCover[0] || 0))];
-    snowCover.forEach((height, index) => {
-        const x = Math.min(window.innerWidth, (index + 0.5) * snowSegmentWidth);
-        points.push(toPoint(x, floor - height));
-    });
-    points.push(toPoint(window.innerWidth, floor), toPoint(0, floor));
-    contadorNegro.style.clipPath = `polygon(${points.join(',')})`;
+    const polygon = points.map(([x, y]) => toPoint(x, y));
+    polygon.push(toPoint(points[points.length - 1][0], floor), toPoint(points[0][0], floor));
+    contadorNegro.style.clipPath = `polygon(${polygon.join(',')})`;
 }
 
-function drawSnow(timestamp) {
+function drawSnow() {
     snowContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    lastSnowFrame = timestamp;
 
     const floor = getSnowFloor();
-    const maxCover = getMaxSnowCover();
+    updateSnowCaps();
 
-    // Si se redimensiona la ventana, nunca pasar del límite
+    // Si se redimensiona la ventana o se mueve la tabla, nunca pasar del límite
     for (let i = 0; i < snowCover.length; i++) {
-        if (snowCover[i] > maxCover) snowCover[i] = maxCover;
+        if (snowCover[i] > snowCap[i]) snowCover[i] = snowCap[i];
     }
 
     snowflakes.forEach(flake => {
@@ -96,14 +177,7 @@ function drawSnow(timestamp) {
             Math.floor(flake.x / snowSegmentWidth)
         ));
         if (flake.y + flake.radius >= floor - snowCover[groundIndex]) {
-            [groundIndex - 1, groundIndex, groundIndex + 1].forEach((index, offset) => {
-                if (index >= 0 && index < snowCover.length) {
-                    snowCover[index] = Math.min(
-                        maxCover,
-                        snowCover[index] + (offset === 1 ? snowGrowth : snowGrowth / 2)
-                    );
-                }
-            });
+            depositSnow(groundIndex);
             Object.assign(flake, createSnowflake());
         }
         if (flake.x < -flake.radius) flake.x = window.innerWidth + flake.radius;
@@ -115,22 +189,22 @@ function drawSnow(timestamp) {
         snowContext.fill();
     });
 
+    settleSnow();
+
     // Montón de nieve desde el fondo de la ventana hacia arriba
+    const profile = getSnowProfile(floor);
     snowContext.beginPath();
-    snowContext.moveTo(0, floor - (snowCover[0] || 0));
-    snowCover.forEach((height, index) => {
-        snowContext.lineTo(
-            Math.min(window.innerWidth, (index + 0.5) * snowSegmentWidth),
-            floor - height
-        );
-    });
+    snowContext.moveTo(profile[0][0], profile[0][1]);
+    for (let k = 1; k < profile.length; k++) {
+        snowContext.lineTo(profile[k][0], profile[k][1]);
+    }
     snowContext.lineTo(window.innerWidth, floor);
     snowContext.lineTo(0, floor);
     snowContext.closePath();
     snowContext.fillStyle = 'rgba(255, 255, 255, 0.9)';
     snowContext.fill();
 
-    updateBlackCountdown(floor);
+    updateBlackCountdown(floor, profile);
     requestAnimationFrame(drawSnow);
 }
 
